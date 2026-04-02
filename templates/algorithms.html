@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algorithm Builder - Paper Trader</title>
+    <script>
+        (function(){
+            var t = localStorage.getItem('theme') || 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+    <style>
+        :root[data-theme="dark"] {
+            --bg: #111; --bg2: #1a1a1a; --bg3: #222; --border: #222; --border2: #333;
+            --text: #e0e0e0; --text2: #888; --text3: #666; --text4: #555;
+            --heading: #fff; --accent: #0a84ff; --accent-hover: #0070e0;
+            --green: #30d158; --red: #ff453a; --yellow: #ffd60a;
+            --green-bg: rgba(48,209,88,0.12); --red-bg: rgba(255,69,58,0.12); --yellow-bg: rgba(255,214,10,0.12);
+        }
+        :root[data-theme="light"] {
+            --bg: #f5f5f7; --bg2: #fff; --bg3: #e8e8ed; --border: #d2d2d7; --border2: #c6c6cc;
+            --text: #1d1d1f; --text2: #6e6e73; --text3: #86868b; --text4: #aeaeb2;
+            --heading: #1d1d1f; --accent: #0071e3; --accent-hover: #0060c0;
+            --green: #248a3d; --red: #d70015; --yellow: #b25000;
+            --green-bg: rgba(36,138,61,0.1); --red-bg: rgba(215,0,21,0.1); --yellow-bg: rgba(178,80,0,0.1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 960px; margin: 0 auto; }
+        .header {
+            text-align: center;
+            margin-bottom: 24px;
+            padding: 16px 20px;
+            background: var(--bg2);
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--heading);
+        }
+        .header .meta { font-size: 13px; color: var(--text2); }
+        .header a { color: var(--accent); text-decoration: none; font-weight: 500; }
+        .header a:hover { text-decoration: underline; }
+        .theme-toggle { background: none; border: 1px solid var(--border2); color: var(--text2); padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+        .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+        .card {
+            background: var(--bg2);
+            border-radius: 10px;
+            padding: 16px;
+            border: 1px solid var(--border);
+            margin-bottom: 16px;
+        }
+        .card h3 {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text2);
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .no-signals { text-align: center; color: var(--text3); padding: 30px; }
+
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: 500;
+        }
+        .message.success { background: rgba(0,255,136,0.1); border: 1px solid #00ff88; color: var(--green); }
+        .message.error { background: rgba(255,71,87,0.1); border: 1px solid #ff4757; color: var(--red); }
+
+        .stat-value.positive { color: var(--green); }
+        .stat-value.negative { color: var(--red); }
+        .backtest-value.positive { color: var(--green); }
+        .backtest-value.negative { color: var(--red); }
+
+        /* Algorithm builder styles */
+        .algo-conditions { display: flex; flex-direction: column; gap: 8px; }
+        .algo-condition {
+            background: var(--bg3);
+            border-radius: 8px;
+            padding: 12px;
+            border: 1px solid var(--border);
+        }
+        .algo-condition-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .algo-condition-name { font-weight: 600; font-size: 13px; }
+        .algo-condition-params {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+        .algo-param-group { display: flex; flex-direction: column; gap: 4px; }
+        .algo-param-label { font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; }
+        .algo-param-input {
+            background: var(--bg3);
+            border: 1px solid var(--border2);
+            color: var(--text);
+            padding: 6px 10px;
+            border-radius: 4px;
+            font-size: 13px;
+            width: 90px;
+        }
+        .algo-param-input:focus { outline: none; border-color: var(--accent); }
+        .algo-remove-btn {
+            background: none;
+            border: 1px solid var(--red);
+            color: var(--red);
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+        .algo-remove-btn:hover { background: rgba(255,71,87,0.1); }
+        .algo-add-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-top: 12px;
+        }
+        .algo-select {
+            flex: 1;
+            background: var(--bg3);
+            border: 1px solid var(--border2);
+            color: var(--text);
+            padding: 8px 10px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .algo-btn {
+            background: rgba(0,212,170,0.15);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        .algo-btn:hover { background: rgba(0,212,170,0.25); }
+        .algo-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .algo-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .algo-name-input {
+            background: var(--bg3);
+            border: 1px solid var(--border2);
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            flex: 1;
+            min-width: 150px;
+        }
+        .algo-name-input:focus { outline: none; border-color: var(--accent); }
+
+        .algo-saved-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 14px;
+            background: var(--bg3);
+            border-radius: 8px;
+            margin-bottom: 8px;
+            border: 1px solid var(--border);
+        }
+        .algo-saved-name { font-weight: 600; font-size: 14px; }
+        .algo-saved-conditions { font-size: 11px; color: var(--text2); margin-top: 3px; }
+        .algo-saved-actions { display: flex; gap: 6px; }
+        .algo-small-btn {
+            background: none;
+            border: 1px solid var(--border2);
+            color: var(--text);
+            padding: 5px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+        .algo-small-btn:hover { border-color: var(--accent); color: var(--accent); }
+        .algo-small-btn.delete:hover { border-color: var(--red); color: var(--red); }
+
+        .algo-info-btn {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text2);
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 11px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-left: 6px;
+            flex-shrink: 0;
+        }
+        .algo-info-btn:hover { color: var(--accent); border-color: var(--accent); }
+        .algo-info-tooltip {
+            display: none;
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 10px 12px;
+            font-size: 12px;
+            color: var(--text2);
+            line-height: 1.5;
+            margin-top: 6px;
+            margin-bottom: 6px;
+        }
+        .algo-info-tooltip.visible { display: block; }
+
+        .algo-side-tag {
+            font-size: 9px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-left: 6px;
+        }
+        .algo-side-tag.entry { background: rgba(0,255,136,0.15); color: var(--green); }
+        .algo-side-tag.exit { background: rgba(255,71,87,0.15); color: var(--red); }
+        .algo-side-tag.both { background: rgba(255,193,7,0.15); color: var(--yellow); }
+
+        .algo-backtest-results {
+            margin-top: 16px;
+            padding: 16px;
+            background: var(--bg3);
+            border-radius: 8px;
+        }
+
+        @media (max-width: 768px) {
+            .algo-actions { flex-direction: column; }
+            .algo-name-input { min-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>Algorithm Builder</h1>
+                <div class="meta"><a href="/">Dashboard</a> &middot; <a href="/backtest">Backtest</a> &middot; Algorithms</div>
+            </div>
+            <button class="theme-toggle" onclick="toggleTheme()">Light</button>
+        </div>
+
+        <div id="messageArea"></div>
+
+        <div class="card">
+            <h3>Build Algorithm</h3>
+            <div class="algo-conditions" id="algoConditions">
+                <div class="no-signals">Add conditions using the dropdown below</div>
+            </div>
+            <div class="algo-add-row">
+                <select id="algoConditionType" class="algo-select"></select>
+                <button class="algo-btn" onclick="algoAddCondition()">+ Add Condition</button>
+            </div>
+            <div class="algo-actions">
+                <input type="text" id="algoName" class="algo-name-input" placeholder="Algorithm name" maxlength="50">
+                <button class="algo-btn" onclick="algoSave()" id="saveBtn">Save</button>
+                <button class="algo-btn" style="border-color:#888;color:#888;" onclick="algoClear()">Clear</button>
+                <select id="algoBacktestDays" class="algo-select" style="width:auto;flex:none;">
+                    <option value="7">7 Days</option>
+                    <option value="30" selected>30 Days</option>
+                    <option value="90">90 Days</option>
+                </select>
+                <button class="algo-btn" onclick="algoBacktest()">Backtest</button>
+            </div>
+        </div>
+
+        <div id="algoBacktestResults"></div>
+
+        <div class="card">
+            <h3>Saved Algorithms</h3>
+            <div id="algoSavedList"><div class="no-signals">No saved algorithms</div></div>
+        </div>
+    </div>
+
+    <script>
+        function toggleTheme() {
+            const html = document.documentElement;
+            const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+            const btn = document.querySelector('.theme-toggle');
+            if (btn) btn.textContent = next === 'dark' ? 'Light' : 'Dark';
+        }
+        (function() {
+            const btn = document.querySelector('.theme-toggle');
+            if (btn) btn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+        })();
+
+        let conditionTypes = {};
+        let currentConditions = [];
+        let savedAlgorithms = [];
+        let editingAlgoId = null;
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function formatNum(n) {
+            return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function showMessage(text, type) {
+            const area = document.getElementById('messageArea');
+            area.innerHTML = `<div class="message ${type}">${escapeHtml(text)}</div>`;
+            setTimeout(() => area.innerHTML = '', 3000);
+        }
+
+        async function algoInit() {
+            try {
+                const resp = await fetch('/api/condition-types');
+                conditionTypes = await resp.json();
+                algoPopulateSelect();
+                await algoLoadSaved();
+            } catch (e) {
+                console.error('Failed to load condition types:', e);
+            }
+        }
+
+        function algoPopulateSelect() {
+            const sel = document.getElementById('algoConditionType');
+            sel.innerHTML = '';
+            for (const [key, ct] of Object.entries(conditionTypes)) {
+                const opt = document.createElement('option');
+                opt.value = key;
+                opt.textContent = ct.name;
+                sel.appendChild(opt);
+            }
+        }
+
+        function algoAddCondition() {
+            const sel = document.getElementById('algoConditionType');
+            const ctype = sel.value;
+            if (!ctype || !conditionTypes[ctype]) return;
+
+            const spec = conditionTypes[ctype];
+            const params = {};
+            for (const [pname, pspec] of Object.entries(spec.params)) {
+                params[pname] = pspec.default;
+            }
+            currentConditions.push({ type: ctype, params });
+            algoRenderConditions();
+        }
+
+        function algoRemoveCondition(idx) {
+            currentConditions.splice(idx, 1);
+            algoRenderConditions();
+        }
+
+        function algoToggleInfo(idx) {
+            const el = document.getElementById('algoInfo_' + idx);
+            if (el) el.classList.toggle('visible');
+        }
+
+        function algoRenderConditions() {
+            const container = document.getElementById('algoConditions');
+            if (currentConditions.length === 0) {
+                container.innerHTML = '<div class="no-signals">Add conditions using the dropdown below</div>';
+                return;
+            }
+            container.innerHTML = currentConditions.map((c, idx) => {
+                const spec = conditionTypes[c.type];
+                if (!spec) return '';
+                const sideClass = spec.side;
+                const sideLabel = spec.side === 'both' ? 'entry/exit' : spec.side;
+
+                let paramsHtml = '';
+                for (const [pname, pspec] of Object.entries(spec.params)) {
+                    const val = c.params[pname] !== undefined ? c.params[pname] : pspec.default;
+                    paramsHtml += `<div class="algo-param-group">
+                        <span class="algo-param-label">${escapeHtml(pspec.label)}</span>
+                        <input type="number" class="algo-param-input"
+                            value="${val}" min="${pspec.min}" max="${pspec.max}" step="${pspec.step}"
+                            onchange="algoUpdateParam(${idx}, '${pname}', this.value)">
+                    </div>`;
+                }
+
+                return `<div class="algo-condition">
+                    <div class="algo-condition-header">
+                        <span>
+                            <span class="algo-condition-name">${escapeHtml(spec.name)}</span>
+                            <span class="algo-side-tag ${sideClass}">${sideLabel}</span>
+                            <button class="algo-info-btn" onclick="algoToggleInfo(${idx})" title="More info">i</button>
+                        </span>
+                        <button class="algo-remove-btn" onclick="algoRemoveCondition(${idx})">Remove</button>
+                    </div>
+                    <div class="algo-info-tooltip" id="algoInfo_${idx}">${escapeHtml(spec.description)}</div>
+                    <div class="algo-condition-params">${paramsHtml}</div>
+                </div>`;
+            }).join('');
+        }
+
+        function algoUpdateParam(condIdx, paramName, value) {
+            if (currentConditions[condIdx]) {
+                currentConditions[condIdx].params[paramName] = parseFloat(value);
+            }
+        }
+
+        function algoClear() {
+            editingAlgoId = null;
+            document.getElementById('algoName').value = '';
+            currentConditions = [];
+            algoRenderConditions();
+            document.getElementById('algoBacktestResults').innerHTML = '';
+            document.getElementById('saveBtn').textContent = 'Save';
+        }
+
+        async function algoSave() {
+            const name = document.getElementById('algoName').value.trim();
+            if (!name) { showMessage('Enter algorithm name', 'error'); return; }
+            if (currentConditions.length === 0) { showMessage('Add at least one condition', 'error'); return; }
+
+            const algo = { name, conditions: currentConditions };
+
+            try {
+                let resp;
+                if (editingAlgoId) {
+                    resp = await fetch('/api/algorithms/' + editingAlgoId, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(algo)
+                    });
+                } else {
+                    resp = await fetch('/api/algorithms', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(algo)
+                    });
+                }
+                const data = await resp.json();
+                if (data.success) {
+                    showMessage(editingAlgoId ? 'Algorithm updated' : 'Algorithm saved', 'success');
+                    algoClear();
+                    await algoLoadSaved();
+                } else {
+                    showMessage(data.error || 'Failed to save', 'error');
+                }
+            } catch (e) {
+                showMessage('Error saving algorithm', 'error');
+            }
+        }
+
+        async function algoLoadSaved() {
+            try {
+                const resp = await fetch('/api/algorithms');
+                savedAlgorithms = await resp.json();
+                algoRenderSaved();
+            } catch (e) {
+                console.error('Failed to load algorithms:', e);
+            }
+        }
+
+        function algoRenderSaved() {
+            const container = document.getElementById('algoSavedList');
+            if (savedAlgorithms.length === 0) {
+                container.innerHTML = '<div class="no-signals">No saved algorithms</div>';
+                return;
+            }
+            container.innerHTML = savedAlgorithms.map(a => {
+                const condNames = a.conditions.map(c => {
+                    const spec = conditionTypes[c.type];
+                    return spec ? spec.name : c.type;
+                }).join(', ');
+                return `<div class="algo-saved-item">
+                    <div>
+                        <div class="algo-saved-name">${escapeHtml(a.name)}</div>
+                        <div class="algo-saved-conditions">${escapeHtml(condNames)}</div>
+                    </div>
+                    <div class="algo-saved-actions">
+                        <button class="algo-small-btn" onclick="algoEdit('${a.id}')">Edit</button>
+                        <button class="algo-small-btn" onclick="algoBacktestSaved('${a.id}')">Backtest</button>
+                        <button class="algo-small-btn delete" onclick="algoDelete('${a.id}')">Delete</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function algoEdit(id) {
+            const algo = savedAlgorithms.find(a => a.id === id);
+            if (!algo) return;
+            editingAlgoId = id;
+            document.getElementById('algoName').value = algo.name;
+            document.getElementById('saveBtn').textContent = 'Update';
+            currentConditions = JSON.parse(JSON.stringify(algo.conditions));
+            algoRenderConditions();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showMessage('Editing: ' + algo.name, 'success');
+        }
+
+        async function algoDelete(id) {
+            if (!confirm('Delete this algorithm?')) return;
+            try {
+                await fetch('/api/algorithms/' + id, { method: 'DELETE' });
+                if (editingAlgoId === id) algoClear();
+                await algoLoadSaved();
+                showMessage('Algorithm deleted', 'success');
+            } catch (e) {
+                showMessage('Error deleting algorithm', 'error');
+            }
+        }
+
+        async function algoBacktest() {
+            if (currentConditions.length === 0) { showMessage('Add conditions first', 'error'); return; }
+            const name = document.getElementById('algoName').value.trim() || 'Untitled';
+            const days = document.getElementById('algoBacktestDays').value;
+            const container = document.getElementById('algoBacktestResults');
+            container.innerHTML = '<div class="card"><div class="no-signals">Running backtest...</div></div>';
+
+            try {
+                const resp = await fetch('/api/algorithms/backtest', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ algorithm: { name, conditions: currentConditions }, days: parseInt(days) })
+                });
+                const data = await resp.json();
+                if (data.error) {
+                    container.innerHTML = `<div class="card"><div class="no-signals">Error: ${escapeHtml(data.error)}</div></div>`;
+                    return;
+                }
+                algoRenderBacktestResults(data, container);
+            } catch (e) {
+                container.innerHTML = '<div class="card"><div class="no-signals">Error running backtest</div></div>';
+            }
+        }
+
+        async function algoBacktestSaved(id) {
+            const days = document.getElementById('algoBacktestDays').value;
+            const container = document.getElementById('algoBacktestResults');
+            container.innerHTML = '<div class="card"><div class="no-signals">Running backtest...</div></div>';
+
+            try {
+                const resp = await fetch('/api/algorithms/backtest', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ algorithm_id: id, days: parseInt(days) })
+                });
+                const data = await resp.json();
+                if (data.error) {
+                    container.innerHTML = `<div class="card"><div class="no-signals">Error: ${escapeHtml(data.error)}</div></div>`;
+                    return;
+                }
+                algoRenderBacktestResults(data, container);
+            } catch (e) {
+                container.innerHTML = '<div class="card"><div class="no-signals">Error running backtest</div></div>';
+            }
+        }
+
+        function algoRenderBacktestResults(data, container) {
+            const retClass = data.total_return_pct >= 0 ? 'positive' : 'negative';
+            const pnlClass = data.total_pnl >= 0 ? 'positive' : 'negative';
+
+            let html = `<div class="card"><h3>Backtest Results</h3>`;
+            html += `<div style="margin-bottom:12px;font-size:12px;color:#888;">Price Range: ${data.price_range} | ${data.days} days</div>`;
+
+            html += `<table style="width:100%;border-collapse:collapse;font-size:13px;">`;
+            html += `<tr style="border-bottom:1px solid rgba(255,255,255,0.1);">`;
+            html += `<th style="text-align:left;padding:8px 4px;color:#888;">Strategy</th>`;
+            html += `<th style="text-align:right;padding:8px 4px;color:#888;">Return</th>`;
+            html += `<th style="text-align:right;padding:8px 4px;color:#888;">P&L</th>`;
+            html += `<th style="text-align:right;padding:8px 4px;color:#888;">Trades</th>`;
+            html += `<th style="text-align:right;padding:8px 4px;color:#888;">Win%</th>`;
+            html += `</tr>`;
+
+            // Custom algorithm row (highlighted)
+            html += `<tr style="border-bottom:1px solid rgba(255,255,255,0.1);background:rgba(0,212,170,0.06);">`;
+            html += `<td style="padding:10px 4px;"><span style="color:#00d4aa;font-weight:600;">${escapeHtml(data.name)}</span></td>`;
+            html += `<td style="text-align:right;padding:10px 4px;" class="backtest-value ${retClass}">${data.total_return_pct >= 0 ? '+' : ''}${data.total_return_pct}%</td>`;
+            html += `<td style="text-align:right;padding:10px 4px;" class="backtest-value ${pnlClass}">$${data.total_pnl >= 0 ? '+' : ''}${formatNum(data.total_pnl)}</td>`;
+            html += `<td style="text-align:right;padding:10px 4px;">${data.total_trades}</td>`;
+            html += `<td style="text-align:right;padding:10px 4px;">${data.win_rate}%</td>`;
+            html += `</tr>`;
+
+            // Comparison rows
+            if (data.comparison) {
+                const strategyColors = { 'aggressive': '#ff6b6b', 'balanced': '#888', 'conservative': '#4ecdc4' };
+                for (const key of ['aggressive', 'balanced', 'conservative']) {
+                    const s = data.comparison[key];
+                    if (!s) continue;
+                    const sRetClass = s.total_return_pct >= 0 ? 'positive' : 'negative';
+                    const sPnlClass = s.total_pnl >= 0 ? 'positive' : 'negative';
+                    html += `<tr style="border-bottom:1px solid rgba(255,255,255,0.05);">`;
+                    html += `<td style="padding:8px 4px;color:${strategyColors[key]};">${s.name}</td>`;
+                    html += `<td style="text-align:right;padding:8px 4px;" class="backtest-value ${sRetClass}">${s.total_return_pct >= 0 ? '+' : ''}${s.total_return_pct}%</td>`;
+                    html += `<td style="text-align:right;padding:8px 4px;" class="backtest-value ${sPnlClass}">$${s.total_pnl >= 0 ? '+' : ''}${formatNum(s.total_pnl)}</td>`;
+                    html += `<td style="text-align:right;padding:8px 4px;">${s.total_trades}</td>`;
+                    html += `<td style="text-align:right;padding:8px 4px;">${s.win_rate}%</td>`;
+                    html += `</tr>`;
+                }
+            }
+            html += `</table>`;
+
+            // Trade log
+            if (data.trades && data.trades.length > 0) {
+                html += `<div style="margin-top:14px;font-size:12px;color:#888;">Trade log (${data.trades.length} trades):</div>`;
+                html += `<div style="max-height:180px;overflow-y:auto;margin-top:6px;">`;
+                data.trades.slice().reverse().forEach(t => {
+                    const isBuy = t.action === 'BUY';
+                    const color = isBuy ? '#00ff88' : '#ff4757';
+                    const pnlStr = t.pnl !== 0 ? ` P&L: $${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}` : '';
+                    const pnlColor = t.pnl >= 0 ? '#00ff88' : '#ff4757';
+                    html += `<div style="font-size:12px;font-family:monospace;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.03);">`;
+                    html += `<span style="color:${color};font-weight:600;">${t.action}</span> `;
+                    html += `$${t.price.toFixed(2)} `;
+                    html += `<span style="color:#888;">${escapeHtml(t.reason)}</span>`;
+                    if (pnlStr) html += ` <span style="color:${pnlColor};">${pnlStr}</span>`;
+                    html += `</div>`;
+                });
+                html += `</div>`;
+            }
+
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        algoInit();
+    </script>
+</body>
+</html>

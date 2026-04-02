@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Backtest - Paper Trader</title>
+    <script>
+        (function(){ var t = localStorage.getItem('theme') || 'dark'; document.documentElement.setAttribute('data-theme', t); })();
+    </script>
+    <style>
+        :root[data-theme="dark"] {
+            --bg: #111; --bg2: #1a1a1a; --bg3: #222; --border: #222; --border2: #333;
+            --text: #e0e0e0; --text2: #888; --text3: #666; --text4: #555;
+            --heading: #fff; --accent: #0a84ff; --accent-hover: #0070e0;
+            --green: #30d158; --red: #ff453a; --yellow: #ffd60a;
+            --green-bg: rgba(48,209,88,0.12); --red-bg: rgba(255,69,58,0.12); --yellow-bg: rgba(255,214,10,0.12);
+            --chart-line: #0a84ff; --chart-fill-top: rgba(10,132,255,0.15); --chart-fill-bot: rgba(10,132,255,0);
+        }
+        :root[data-theme="light"] {
+            --bg: #f5f5f7; --bg2: #fff; --bg3: #e8e8ed; --border: #d2d2d7; --border2: #c6c6cc;
+            --text: #1d1d1f; --text2: #6e6e73; --text3: #86868b; --text4: #aeaeb2;
+            --heading: #1d1d1f; --accent: #0071e3; --accent-hover: #0060c0;
+            --green: #248a3d; --red: #d70015; --yellow: #b25000;
+            --green-bg: rgba(36,138,61,0.1); --red-bg: rgba(215,0,21,0.1); --yellow-bg: rgba(178,80,0,0.1);
+            --chart-line: #0071e3; --chart-fill-top: rgba(0,113,227,0.1); --chart-fill-bot: rgba(0,113,227,0);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+        .topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: var(--bg2); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text2); }
+        .topbar-left { display: flex; align-items: center; gap: 16px; }
+        .topbar-left h1 { font-size: 15px; font-weight: 600; color: var(--heading); letter-spacing: -0.3px; }
+        .topbar-right { display: flex; align-items: center; gap: 16px; }
+        .topbar a { color: var(--accent); text-decoration: none; font-weight: 500; }
+        .topbar a:hover { text-decoration: underline; }
+        .theme-toggle { background: none; border: 1px solid var(--border2); color: var(--text2); padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+        .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+        .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+        .card { background: var(--bg2); border-radius: 10px; padding: 16px; border: 1px solid var(--border); margin-bottom: 16px; }
+        .card h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3); margin-bottom: 12px; }
+        .no-signals { text-align: center; color: var(--text4); padding: 20px; font-size: 13px; }
+        .message { padding: 10px 16px; border-radius: 8px; margin-bottom: 16px; text-align: center; font-size: 13px; font-weight: 500; }
+        .message.success { background: var(--green-bg); border: 1px solid var(--green); color: var(--green); }
+        .message.error { background: var(--red-bg); border: 1px solid var(--red); color: var(--red); }
+        .backtest-value.positive { color: var(--green); }
+        .backtest-value.negative { color: var(--red); }
+
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .form-group { display: flex; flex-direction: column; gap: 4px; }
+        .form-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text3); }
+        .form-input, .form-select {
+            background: var(--bg3); border: 1px solid var(--border2); color: var(--text);
+            padding: 8px 10px; border-radius: 6px; font-size: 13px;
+        }
+        .form-input:focus, .form-select:focus { outline: none; border-color: var(--accent); }
+        .form-btn {
+            background: var(--accent); border: none; color: #fff;
+            padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600;
+            align-self: flex-end;
+        }
+        .form-btn:hover { background: var(--accent-hover); }
+        .form-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .algo-check-list { display: flex; flex-wrap: wrap; gap: 8px; }
+        .algo-check { display: flex; align-items: center; gap: 5px; font-size: 12px; padding: 4px 8px; background: var(--bg3); border-radius: 4px; border: 1px solid var(--border); }
+        .algo-check.builtin { border-left: 3px solid var(--accent); }
+        .algo-check.custom { border-left: 3px solid var(--yellow); }
+        .algo-check input { margin: 0; }
+
+        .chart-container { height: 350px; position: relative; }
+        #btChart { width: 100%; height: 100%; cursor: crosshair; }
+        #btTooltip { position: absolute; background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 6px; font-size: 11px; pointer-events: none; display: none; z-index: 10; max-width: 280px; line-height: 1.4; }
+        .chart-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .chart-legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 8px; background: var(--bg3); border-radius: 4px; cursor: pointer; border: 1px solid var(--border); user-select: none; }
+        .chart-legend-item.active { border-color: var(--accent); }
+        .chart-legend-item .swatch { width: 10px; height: 10px; border-radius: 2px; }
+
+        .trade-item { padding: 4px 0; font-family: 'SF Mono', 'Menlo', monospace; font-size: 11px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); }
+
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .summary-card { background: var(--bg3); border-radius: 8px; padding: 12px; border: 1px solid var(--border); }
+        .summary-card.active { border-color: var(--accent); background: var(--green-bg); }
+        .summary-name { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+        .summary-stat { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
+        .summary-stat .label { color: var(--text2); }
+
+        .sym-wrap { position: relative; }
+        .sym-dropdown {
+            position: absolute; top: 100%; left: 0; right: 0; min-width: 280px;
+            background: var(--bg2); border: 1px solid var(--border2); border-radius: 6px;
+            margin-top: 4px; z-index: 100; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+            max-height: 280px; overflow-y: auto;
+        }
+        .sym-dropdown.open { display: block; }
+        .sym-item {
+            padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--border); font-size: 12px;
+        }
+        .sym-item:last-child { border-bottom: none; }
+        .sym-item:hover, .sym-item.selected { background: var(--bg3); }
+        .sym-ticker { font-weight: 600; color: var(--accent); min-width: 60px; }
+        .sym-name { color: var(--text2); flex: 1; margin: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sym-exchange { color: var(--text4); font-size: 10px; }
+
+        @media (max-width: 768px) { .form-grid { grid-template-columns: 1fr 1fr; } .summary-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div class="topbar-left">
+            <h1>Backtest</h1>
+            <span style="color:var(--text4);"><a href="/">Dashboard</a> &middot; Backtest &middot; <a href="/algorithms">Algorithms</a></span>
+        </div>
+        <div class="topbar-right">
+            <button class="theme-toggle" onclick="toggleTheme()">Light</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="messageArea"></div>
+
+        <div class="card">
+            <h3>Parameters</h3>
+            <div class="form-grid">
+                <div class="form-group sym-wrap">
+                    <span class="form-label">Symbol</span>
+                    <input type="text" id="btSymbol" class="form-input" value="CL=F" autocomplete="off" style="text-transform:uppercase;" oninput="symSearch('btSymbol')">
+                    <div class="sym-dropdown" id="btSymbol_dd"></div>
+                </div>
+                <div class="form-group">
+                    <span class="form-label">Start Date</span>
+                    <input type="date" id="btStart" class="form-input">
+                </div>
+                <div class="form-group">
+                    <span class="form-label">End Date</span>
+                    <input type="date" id="btEnd" class="form-input">
+                </div>
+                <div class="form-group">
+                    <span class="form-label">Interval</span>
+                    <select id="btInterval" class="form-select">
+                        <option value="1h" selected>1 Hour</option>
+                        <option value="15m">15 Min</option>
+                        <option value="30m">30 Min</option>
+                        <option value="1d">1 Day</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <span class="form-label">Or use period</span>
+                    <select id="btPeriod" class="form-select">
+                        <option value="">Use dates above</option>
+                        <option value="7">7 Days</option>
+                        <option value="30" selected>30 Days</option>
+                        <option value="90">90 Days</option>
+                        <option value="180">6 Months</option>
+                        <option value="365">1 Year</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <span class="form-label">&nbsp;</span>
+                    <button class="form-btn" id="runBtn" onclick="runBacktest()">Run Backtest</button>
+                </div>
+            </div>
+            <div>
+                <span class="form-label">Algorithms to compare</span>
+                <div class="algo-check-list" id="algoCheckList" style="margin-top:6px;">
+                    <div class="no-signals">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="resultsArea"></div>
+    </div>
+
+    <script>
+        function toggleTheme() {
+            const html = document.documentElement;
+            const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+            document.querySelector('.theme-toggle').textContent = next === 'dark' ? 'Light' : 'Dark';
+            if (lastChartData) drawChart(lastChartData);
+        }
+        (function(){ const b = document.querySelector('.theme-toggle'); if(b) b.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark'; })();
+
+        function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+        function formatNum(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function showMessage(t, type) {
+            const a = document.getElementById('messageArea');
+            a.innerHTML = `<div class="message ${type}">${escapeHtml(t)}</div>`;
+            setTimeout(() => a.innerHTML = '', 4000);
+        }
+
+        // Symbol autocomplete
+        let _symTimer = {};
+        let _symIdx = {};
+        function symSearch(inputId) {
+            const input = document.getElementById(inputId);
+            const dd = document.getElementById(inputId + '_dd');
+            const q = input.value.trim();
+            clearTimeout(_symTimer[inputId]);
+            if (q.length < 1) { dd.classList.remove('open'); return; }
+            _symTimer[inputId] = setTimeout(async () => {
+                try {
+                    const r = await fetch(`/api/search-symbol?q=${encodeURIComponent(q)}`);
+                    const results = await r.json();
+                    if (results.length === 0) { dd.classList.remove('open'); return; }
+                    _symIdx[inputId] = -1;
+                    dd.innerHTML = results.map((s, i) =>
+                        `<div class="sym-item" data-sym="${escapeHtml(s.symbol)}" onclick="symPick('${inputId}','${escapeHtml(s.symbol)}')" onmouseenter="_symIdx['${inputId}']=${i};symHighlight('${inputId}')">
+                            <span class="sym-ticker">${escapeHtml(s.symbol)}</span>
+                            <span class="sym-name">${escapeHtml(s.name)}</span>
+                            <span class="sym-exchange">${escapeHtml(s.exchange)}</span>
+                        </div>`
+                    ).join('');
+                    dd.classList.add('open');
+                } catch(e) { dd.classList.remove('open'); }
+            }, 250);
+        }
+        function symPick(inputId, sym) { document.getElementById(inputId).value = sym; closeSym(inputId); }
+        function closeSym(inputId) { const dd = document.getElementById(inputId + '_dd'); if (dd) dd.classList.remove('open'); }
+        function symHighlight(inputId) {
+            const dd = document.getElementById(inputId + '_dd');
+            dd.querySelectorAll('.sym-item').forEach((el, i) => el.classList.toggle('selected', i === _symIdx[inputId]));
+        }
+        document.addEventListener('keydown', (e) => {
+            const active = document.activeElement;
+            if (!active || !active.id) return;
+            const dd = document.getElementById(active.id + '_dd');
+            if (!dd || !dd.classList.contains('open')) return;
+            const items = dd.querySelectorAll('.sym-item');
+            if (!items.length) return;
+            const id = active.id;
+            if (e.key === 'ArrowDown') { e.preventDefault(); _symIdx[id] = Math.min((_symIdx[id] || -1) + 1, items.length - 1); symHighlight(id); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); _symIdx[id] = Math.max((_symIdx[id] || 0) - 1, 0); symHighlight(id); }
+            else if (e.key === 'Enter' && _symIdx[id] >= 0) { e.preventDefault(); symPick(id, items[_symIdx[id]].dataset.sym); }
+            else if (e.key === 'Escape') { closeSym(id); }
+        });
+        document.addEventListener('click', (e) => {
+            document.querySelectorAll('.sym-dropdown.open').forEach(dd => {
+                if (!dd.parentElement.contains(e.target)) dd.classList.remove('open');
+            });
+        });
+
+        let allAlgorithms = [];
+        let lastChartData = null;
+
+        // Set default dates
+        (function() {
+            const end = new Date();
+            const start = new Date();
+            start.setDate(end.getDate() - 30);
+            document.getElementById('btEnd').value = end.toISOString().split('T')[0];
+            document.getElementById('btStart').value = start.toISOString().split('T')[0];
+        })();
+
+        async function loadAlgorithms() {
+            try {
+                const [stratResp, algoResp] = await Promise.all([
+                    fetch('/api/strategies'),
+                    fetch('/api/algorithms')
+                ]);
+                const strategies = await stratResp.json();
+                const customs = await algoResp.json();
+
+                allAlgorithms = [];
+                for (const [key, s] of Object.entries(strategies)) {
+                    allAlgorithms.push({ id: key, name: s.name, type: 'builtin' });
+                }
+                for (const a of customs) {
+                    allAlgorithms.push({ id: a.id, name: a.name, type: 'custom' });
+                }
+
+                const container = document.getElementById('algoCheckList');
+                container.innerHTML = allAlgorithms.map(a => {
+                    const cls = a.type === 'builtin' ? 'builtin' : 'custom';
+                    const checked = a.type === 'builtin' ? 'checked' : '';
+                    return `<label class="algo-check ${cls}">
+                        <input type="checkbox" value="${a.id}" data-type="${a.type}" ${checked}>
+                        ${escapeHtml(a.name)}
+                    </label>`;
+                }).join('');
+            } catch (e) {
+                document.getElementById('algoCheckList').innerHTML = '<div class="no-signals">Failed to load</div>';
+            }
+        }
+
+        function getSelectedAlgos() {
+            const checks = document.querySelectorAll('#algoCheckList input:checked');
+            const builtins = [], customs = [];
+            checks.forEach(c => {
+                if (c.dataset.type === 'builtin') builtins.push(c.value);
+                else customs.push(c.value);
+            });
+            return { builtins, customs };
+        }
+
+        async function runBacktest() {
+            const btn = document.getElementById('runBtn');
+            btn.disabled = true;
+            btn.textContent = 'Running...';
+
+            const symbol = document.getElementById('btSymbol').value.trim().toUpperCase() || 'CL=F';
+            const period = document.getElementById('btPeriod').value;
+            const start = document.getElementById('btStart').value;
+            const end = document.getElementById('btEnd').value;
+            const interval = document.getElementById('btInterval').value;
+            const { builtins, customs } = getSelectedAlgos();
+
+            let url = `/api/backtest?symbol=${encodeURIComponent(symbol)}&interval=${interval}`;
+            if (period) {
+                url += `&days=${period}`;
+            } else if (start) {
+                url += `&start=${start}`;
+                if (end) url += `&end=${end}`;
+            }
+            customs.forEach(id => url += `&algo=${encodeURIComponent(id)}`);
+
+            try {
+                const r = await fetch(url);
+                const data = await r.json();
+                if (data.error) {
+                    showMessage(data.error, 'error');
+                    document.getElementById('resultsArea').innerHTML = '';
+                    btn.disabled = false; btn.textContent = 'Run Backtest';
+                    return;
+                }
+                renderResults(data, builtins, customs);
+            } catch (e) {
+                showMessage('Failed to run backtest', 'error');
+            }
+            btn.disabled = false;
+            btn.textContent = 'Run Backtest';
+        }
+
+        function renderResults(data, builtins, customs) {
+            const area = document.getElementById('resultsArea');
+            let html = '';
+
+            // Info bar
+            html += `<div class="card"><h3>Results: ${escapeHtml(data.symbol)}</h3>`;
+            html += `<div style="font-size:12px;color:var(--text2);margin-bottom:12px;">`;
+            html += `${data.price_range} | ${data.data_points} data points | Interval: ${data.interval}`;
+            if (data.start) html += ` | ${data.start} to ${data.end || 'now'}`;
+            html += `</div>`;
+
+            // Summary cards
+            html += `<div class="summary-grid">`;
+            const allResults = [];
+
+            builtins.forEach(key => {
+                const s = data[key];
+                if (!s) return;
+                const isActive = key === data.active_strategy;
+                allResults.push({ ...s, key, isActive, type: 'builtin' });
+            });
+            if (data.active_custom && data.active_strategy && data.active_strategy.startsWith('custom:')) {
+                allResults.push({ ...data.active_custom, key: data.active_strategy, isActive: true, type: 'custom' });
+            }
+            if (data.custom_results) {
+                for (const [id, r] of Object.entries(data.custom_results)) {
+                    const alreadyActive = data.active_strategy === `custom:${id}`;
+                    if (!alreadyActive) {
+                        allResults.push({ ...r, key: `custom:${id}`, isActive: false, type: 'custom' });
+                    }
+                }
+            }
+
+            allResults.sort((a, b) => b.total_return_pct - a.total_return_pct);
+
+            allResults.forEach(r => {
+                const retClass = r.total_return_pct >= 0 ? 'positive' : 'negative';
+                const pnlClass = r.total_pnl >= 0 ? 'positive' : 'negative';
+                const activeClass = r.isActive ? ' active' : '';
+                const tag = r.isActive ? ' <span style="font-size:9px;color:var(--accent);">(active)</span>' : '';
+                const typeTag = r.type === 'custom' ? ' <span style="font-size:9px;color:var(--yellow);">custom</span>' : '';
+                html += `<div class="summary-card${activeClass}">`;
+                html += `<div class="summary-name">${escapeHtml(r.name)}${tag}${typeTag}</div>`;
+                html += `<div class="summary-stat"><span class="label">Return</span><span class="backtest-value ${retClass}">${r.total_return_pct >= 0 ? '+' : ''}${r.total_return_pct}%</span></div>`;
+                html += `<div class="summary-stat"><span class="label">P&L</span><span class="backtest-value ${pnlClass}">$${r.total_pnl >= 0 ? '+' : ''}${formatNum(r.total_pnl)}</span></div>`;
+                html += `<div class="summary-stat"><span class="label">Trades</span><span>${r.total_trades}</span></div>`;
+                html += `<div class="summary-stat"><span class="label">Win Rate</span><span>${r.win_rate}%</span></div>`;
+                html += `<div class="summary-stat"><span class="label">Wins / Losses</span><span>${r.wins} / ${r.losses}</span></div>`;
+                html += `</div>`;
+            });
+            html += `</div></div>`;
+
+            // Price chart with trade markers
+            if (data.prices && data.prices.length > 1) {
+                html += `<div class="card"><h3>Price Chart</h3><div class="chart-container"><canvas id="btChart"></canvas><div id="btTooltip"></div></div>`;
+                html += `<div class="chart-legend" id="chartLegend"></div></div>`;
+            }
+
+            // Trade logs
+            const withTrades = allResults.filter(r => r.trades && r.trades.length > 0);
+            if (withTrades.length > 0) {
+                html += `<div class="card"><h3>Trade History</h3>`;
+                withTrades.forEach(r => {
+                    html += `<div style="font-size:12px;font-weight:600;margin-bottom:4px;margin-top:10px;">${escapeHtml(r.name)} <span style="font-weight:400;color:var(--text3);">(${r.trades.length} trades)</span></div>`;
+                    html += `<div style="max-height:200px;overflow-y:auto;">`;
+                    r.trades.slice().reverse().forEach(t => {
+                        const color = t.action === 'BUY' ? 'var(--green)' : 'var(--red)';
+                        const pnlStr = t.pnl !== 0 ? `$${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}` : '';
+                        const pnlColor = t.pnl >= 0 ? 'var(--green)' : 'var(--red)';
+                        html += `<div class="trade-item"><span style="color:${color};font-weight:600;min-width:30px;">${t.action}</span> $${t.price.toFixed(2)} <span style="color:var(--text2);flex:1;">${escapeHtml(t.reason)}</span>${pnlStr ? `<span style="color:${pnlColor};">${pnlStr}</span>` : ''}</div>`;
+                    });
+                    html += `</div>`;
+                });
+                html += `</div>`;
+            }
+
+            area.innerHTML = html;
+
+            // Build chart trade overlay data
+            chartTradeOverlays = [];
+            const overlayColors = ['#0a84ff', '#ff453a', '#30d158', '#ff9f0a', '#bf5af2', '#64d2ff'];
+            allResults.forEach((r, idx) => {
+                if (r.trades && r.trades.length > 0) {
+                    chartTradeOverlays.push({
+                        name: r.name,
+                        trades: r.trades,
+                        color: overlayColors[idx % overlayColors.length],
+                        visible: idx === 0
+                    });
+                }
+            });
+
+            if (data.prices && data.prices.length > 1) {
+                lastChartData = data;
+                renderChartLegend();
+                setTimeout(() => { drawChart(data); setupChartHover(data); }, 0);
+            }
+        }
+
+        let chartTradeOverlays = [];
+        let chartGeometry = null;
+
+        function renderChartLegend() {
+            const legend = document.getElementById('chartLegend');
+            if (!legend) return;
+            legend.innerHTML = chartTradeOverlays.map((o, i) =>
+                `<div class="chart-legend-item ${o.visible ? 'active' : ''}" onclick="toggleOverlay(${i})" style="border-left:3px solid ${o.color};">
+                    <span>${escapeHtml(o.name)} (${o.trades.length})</span>
+                </div>`
+            ).join('');
+        }
+
+        function toggleOverlay(idx) {
+            chartTradeOverlays[idx].visible = !chartTradeOverlays[idx].visible;
+            renderChartLegend();
+            if (lastChartData) drawChart(lastChartData);
+        }
+
+        function drawChart(data) {
+            const canvas = document.getElementById('btChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            canvas.width = canvas.parentElement.offsetWidth;
+            canvas.height = 350;
+
+            const prices = data.prices;
+            const times = data.timestamps || [];
+            let min = prices[0], max = prices[0];
+            for (let k = 1; k < prices.length; k++) { if (prices[k] < min) min = prices[k]; if (prices[k] > max) max = prices[k]; }
+            const range = max - min || 1;
+            const pad = { top: 20, right: 50, bottom: 28, left: 8 };
+            const w = canvas.width, h = canvas.height;
+            const cH = h - pad.top - pad.bottom, cW = w - pad.left - pad.right;
+            const stepX = cW / (prices.length - 1);
+
+            chartGeometry = { prices, times, min, max, range, pad, w, h, cH, cW, stepX };
+
+            const cs = getComputedStyle(document.documentElement);
+            const lineColor = cs.getPropertyValue('--chart-line').trim();
+            const fillTop = cs.getPropertyValue('--chart-fill-top').trim();
+            const fillBot = cs.getPropertyValue('--chart-fill-bot').trim();
+            const labelColor = cs.getPropertyValue('--text4').trim();
+
+            ctx.clearRect(0, 0, w, h);
+
+            // Grid lines
+            ctx.strokeStyle = cs.getPropertyValue('--border').trim();
+            ctx.lineWidth = 0.5;
+            for (let g = 0; g <= 4; g++) {
+                const gy = pad.top + (g / 4) * cH;
+                ctx.beginPath(); ctx.moveTo(pad.left, gy); ctx.lineTo(pad.left + cW, gy); ctx.stroke();
+            }
+
+            // Area fill
+            ctx.beginPath();
+            prices.forEach((p, i) => { const x = pad.left + i * stepX; const y = pad.top + cH - ((p - min) / range) * cH; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+            ctx.lineTo(pad.left + (prices.length - 1) * stepX, pad.top + cH);
+            ctx.lineTo(pad.left, pad.top + cH);
+            ctx.closePath();
+            const grad = ctx.createLinearGradient(0, pad.top, 0, h);
+            grad.addColorStop(0, fillTop); grad.addColorStop(1, fillBot);
+            ctx.fillStyle = grad; ctx.fill();
+
+            // Price line
+            ctx.beginPath(); ctx.strokeStyle = lineColor; ctx.lineWidth = 1.5;
+            prices.forEach((p, i) => { const x = pad.left + i * stepX; const y = pad.top + cH - ((p - min) / range) * cH; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+            ctx.stroke();
+
+            // Trade markers
+            chartTradeOverlays.forEach(overlay => {
+                if (!overlay.visible) return;
+                overlay.trades.forEach(t => {
+                    if (t.bar < 0 || t.bar >= prices.length) return;
+                    const x = pad.left + t.bar * stepX;
+                    const price = prices[t.bar];
+                    const y = pad.top + cH - ((price - min) / range) * cH;
+                    const isBuy = t.action === 'BUY';
+
+                    // Triangle marker
+                    ctx.fillStyle = isBuy ? cs.getPropertyValue('--green').trim() : cs.getPropertyValue('--red').trim();
+                    ctx.beginPath();
+                    if (isBuy) {
+                        // Up triangle below the line
+                        ctx.moveTo(x, y + 6);
+                        ctx.lineTo(x - 5, y + 14);
+                        ctx.lineTo(x + 5, y + 14);
+                    } else {
+                        // Down triangle above the line
+                        ctx.moveTo(x, y - 6);
+                        ctx.lineTo(x - 5, y - 14);
+                        ctx.lineTo(x + 5, y - 14);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Small dot on the line
+                    ctx.beginPath();
+                    ctx.arc(x, y, 3, 0, Math.PI * 2);
+                    ctx.fillStyle = overlay.color;
+                    ctx.fill();
+                });
+            });
+
+            // Labels
+            ctx.fillStyle = labelColor; ctx.font = '10px -apple-system, sans-serif';
+            ctx.fillText(`$${min.toFixed(2)}`, 4, pad.top + cH - 2);
+            ctx.fillText(`$${max.toFixed(2)}`, 4, pad.top + 10);
+            for (let g = 1; g < 4; g++) {
+                const val = min + (1 - g / 4) * range;
+                ctx.fillText(`$${val.toFixed(2)}`, 4, pad.top + (g / 4) * cH + 3);
+            }
+            if (times.length > 0) {
+                const lc = Math.min(10, times.length);
+                for (let i = 0; i < lc; i++) {
+                    const idx = Math.floor((i / (lc - 1)) * (times.length - 1));
+                    const x = pad.left + (i / (lc - 1)) * cW;
+                    ctx.textAlign = i === 0 ? 'left' : (i === lc - 1 ? 'right' : 'center');
+                    ctx.fillText(times[idx], x, h - 6);
+                }
+                ctx.textAlign = 'left';
+            }
+        }
+
+        function setupChartHover(data) {
+            const canvas = document.getElementById('btChart');
+            const tooltip = document.getElementById('btTooltip');
+            if (!canvas || !tooltip) return;
+
+            // Remove old listeners by replacing canvas (cloneNode trick)
+            const newCanvas = canvas.cloneNode(true);
+            canvas.parentNode.replaceChild(newCanvas, canvas);
+
+            newCanvas.addEventListener('mousemove', (e) => {
+                const g = chartGeometry;
+                if (!g) return;
+                const rect = newCanvas.getBoundingClientRect();
+                const mx = e.clientX - rect.left;
+                const my = e.clientY - rect.top;
+
+                if (mx < g.pad.left || mx > g.pad.left + g.cW || my < g.pad.top || my > g.pad.top + g.cH) {
+                    tooltip.style.display = 'none';
+                    drawChart(data);
+                    return;
+                }
+
+                const idx = Math.round(((mx - g.pad.left) / g.cW) * (g.prices.length - 1));
+                const ci = Math.max(0, Math.min(idx, g.prices.length - 1));
+                const price = g.prices[ci];
+                const time = g.times[Math.min(ci, g.times.length - 1)] || '';
+
+                // Redraw chart + crosshair
+                drawChart(data);
+                const ctx = newCanvas.getContext('2d');
+                const cs = getComputedStyle(document.documentElement);
+                const crossColor = cs.getPropertyValue('--text4').trim();
+                ctx.strokeStyle = crossColor;
+                ctx.lineWidth = 0.5;
+                ctx.setLineDash([4, 4]);
+                // Vertical line
+                const cx = g.pad.left + ci * g.stepX;
+                ctx.beginPath(); ctx.moveTo(cx, g.pad.top); ctx.lineTo(cx, g.pad.top + g.cH); ctx.stroke();
+                // Horizontal line
+                const cy = g.pad.top + g.cH - ((price - g.min) / g.range) * g.cH;
+                ctx.beginPath(); ctx.moveTo(g.pad.left, cy); ctx.lineTo(g.pad.left + g.cW, cy); ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Build tooltip
+                let tip = `<div style="font-weight:600;">$${price.toFixed(2)}</div>`;
+                if (time) tip += `<div style="color:var(--text3);font-size:10px;">${escapeHtml(time)}</div>`;
+
+                // Check if any trades happened at this bar
+                chartTradeOverlays.forEach(overlay => {
+                    if (!overlay.visible) return;
+                    overlay.trades.forEach(t => {
+                        if (t.bar === ci) {
+                            const c = t.action === 'BUY' ? 'var(--green)' : 'var(--red)';
+                            tip += `<div style="margin-top:4px;border-top:1px solid var(--border);padding-top:4px;">`;
+                            tip += `<span style="color:${c};font-weight:600;">${t.action}</span> `;
+                            tip += `<span style="color:var(--text2);">${escapeHtml(overlay.name)}</span>`;
+                            tip += `<div style="color:var(--text3);font-size:10px;">${escapeHtml(t.reason)}</div>`;
+                            if (t.pnl !== 0) {
+                                const pc = t.pnl >= 0 ? 'var(--green)' : 'var(--red)';
+                                tip += `<div style="color:${pc};">P&L: $${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}</div>`;
+                            }
+                            tip += `</div>`;
+                        }
+                    });
+                });
+
+                tooltip.innerHTML = tip;
+                tooltip.style.display = 'block';
+                // Position tooltip, flip if near edge
+                const tipX = mx + 15 > g.w - 150 ? mx - 160 : mx + 15;
+                tooltip.style.left = tipX + 'px';
+                tooltip.style.top = (my - 10) + 'px';
+            });
+
+            newCanvas.addEventListener('mouseleave', () => {
+                tooltip.style.display = 'none';
+                drawChart(data);
+            });
+        }
+
+        window.addEventListener('resize', () => { if (lastChartData) drawChart(lastChartData); });
+
+        // Period dropdown clears date inputs and vice versa
+        document.getElementById('btPeriod').addEventListener('change', function() {
+            if (this.value) { document.getElementById('btStart').value = ''; document.getElementById('btEnd').value = ''; }
+        });
+        document.getElementById('btStart').addEventListener('change', function() {
+            if (this.value) document.getElementById('btPeriod').value = '';
+        });
+
+        loadAlgorithms();
+    </script>
+</body>
+</html>

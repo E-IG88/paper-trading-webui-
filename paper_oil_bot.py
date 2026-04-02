@@ -87,9 +87,9 @@ def run_backtest(data):
 
 def generate_scenario_prices(base_price, scenario):
     """Generate 90 trading days of synthetic prices for a conflict scenario."""
-    np.random.seed(42)
+    rng = np.random.RandomState(42)
     prices = [base_price]
-    noise = lambda scale=0.8: np.random.normal(0, scale)
+    noise = lambda scale=0.8: rng.normal(0, scale)
 
     if scenario == "hormuz_blockade":
         # Strait of Hormuz threat: sharp spike over ~10 days, partial pullback,
@@ -100,13 +100,13 @@ def generate_scenario_prices(base_price, scenario):
                 change = noise(0.3)
             elif day < 15:
                 # Blockade threat -- panic buying, +2-5% daily
-                change = prices[-1] * np.random.uniform(0.02, 0.05) + noise(0.5)
+                change = prices[-1] * rng.uniform(0.02, 0.05) + noise(0.5)
             elif day < 25:
                 # Diplomacy attempts -- partial retrace, -0.5 to -2% daily
-                change = prices[-1] * np.random.uniform(-0.02, -0.005) + noise(0.4)
+                change = prices[-1] * rng.uniform(-0.02, -0.005) + noise(0.4)
             elif day < 35:
                 # Talks collapse -- second spike, +1-3% daily
-                change = prices[-1] * np.random.uniform(0.01, 0.03) + noise(0.5)
+                change = prices[-1] * rng.uniform(0.01, 0.03) + noise(0.5)
             elif day < 50:
                 # Stalemate -- high volatility sideways
                 change = noise(1.5)
@@ -123,7 +123,7 @@ def generate_scenario_prices(base_price, scenario):
         for day in range(1, 90):
             if day in news_days:
                 # Sanction announcement -- +3-6% jump
-                change = prices[-1] * np.random.uniform(0.03, 0.06)
+                change = prices[-1] * rng.uniform(0.03, 0.06)
             else:
                 # Underlying uptrend as supply tightens, ~+0.15% drift
                 change = prices[-1] * 0.0015 + noise(0.4)
@@ -135,16 +135,16 @@ def generate_scenario_prices(base_price, scenario):
         for day in range(1, 90):
             if day == 1:
                 # Strike overnight -- gap up 12-18%
-                change = prices[-1] * np.random.uniform(0.12, 0.18)
+                change = prices[-1] * rng.uniform(0.12, 0.18)
             elif day < 5:
                 # Continued panic -- +1-3%
-                change = prices[-1] * np.random.uniform(0.01, 0.03) + noise(0.5)
+                change = prices[-1] * rng.uniform(0.01, 0.03) + noise(0.5)
             elif day < 10:
                 # Peak fear, choppy
                 change = noise(2.0)
             elif day < 40:
                 # De-escalation confirmed -- slow bleed, -0.5 to -1.5% daily
-                change = prices[-1] * np.random.uniform(-0.015, -0.005) + noise(0.5)
+                change = prices[-1] * rng.uniform(-0.015, -0.005) + noise(0.5)
             elif day < 60:
                 # Stabilization near slightly elevated level
                 target = base_price * 1.08
@@ -317,7 +317,7 @@ class KeyReader:
             k = self._key
             self._key = None
             return k
-POLL_INTERVAL = 0  # no delay -- poll as fast as yfinance responds
+POLL_INTERVAL = 5  # seconds between polls
 
 
 class LiveTrader:
